@@ -1,4 +1,4 @@
-from tabulate import tabulate
+from table_format import simple_grid
 
 
 class Artefact:
@@ -22,6 +22,11 @@ class Artefact:
                  }  # Слот, Подобран, Одет, ID
     artefact_skill = {}
     count = 0
+
+    def __init__(self):
+        self.artefacts = {name: details.copy() for name, details in self.artefacts.items()}
+        self.artefact_skill = {}
+        self.count = 0
 
     def get_artefact(self, name):
         self.artefacts[name][1] = True
@@ -245,6 +250,6 @@ class Artefact:
                     case 'Накидка':
                         table_D[2] = '{0}.{1}'.format(value[3], key)
         if table:
-            return print(tabulate(table, tablefmt="simple_grid", missingval=''))
+            return print(simple_grid(table))
         else:
             return "Ничего не экипировано"
