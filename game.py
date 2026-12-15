@@ -8,6 +8,7 @@ from skills import Skill
 
 class Game:
     def __init__(self):
+        self.ui_context = 'story'
         self.artifacts = Artefact()
         self.skills = Skill(self)
         self.player = Character(self)
@@ -18,9 +19,6 @@ class Game:
 
     def run(self):
         self.player.menu()
-        scenario_1(self)
-        scenario_2(self)
-        scenario_3(self)
-        scenario_4(self)
-        scenario_5(self)
-        scenario_6(self)
+        for scenario in (scenario_1, scenario_2, scenario_3, scenario_4, scenario_5, scenario_6):
+            self.ui_context = 'story'
+            scenario(self)

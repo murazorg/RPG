@@ -35,6 +35,7 @@ class Character:
         self.advice = 1
 
     def menu(self):
+        self.game.ui_context = 'menu'
         a = False
         print('')
         print('МЕНЮ')
@@ -118,6 +119,7 @@ class Character:
         return a
 
     def info(self):
+        self.game.ui_context = 'character'
         print('')
         table_1 = ['Имя', self.name, 'Уровень', self.lvl, 'Очки', self.points]
         table_2 = ['Сила', self.strength, 'Здоровье', self.hp, 'Сопр.магии', '{0}%'.format(round((self.mag_resist * 100), 1)) ]
@@ -219,6 +221,7 @@ class Character:
             self.exp -= exp_for_lvl
 
     def arena(self):
+        self.game.ui_context = 'story'
         print('Вы пошли в местный колизей')
         input()
         print('Здешний распорядитель предложил вам два варианта:\n'
