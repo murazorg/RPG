@@ -1,6 +1,7 @@
 import unittest
+from types import SimpleNamespace
 
-from gui import parse_choices
+from gui import inventory_contents, parse_choices
 
 
 class GuiChoiceTests(unittest.TestCase):
@@ -23,6 +24,18 @@ class GuiChoiceTests(unittest.TestCase):
         self.assertEqual(
             parse_choices('1. Первый вариант\n1. Повторный вариант\n0. Назад\n'),
             [('Первый вариант', '1'), ('Назад', '0')],
+        )
+
+    def test_inventory_separates_equipped_and_backpack_items(self):
+        artifacts = SimpleNamespace(artefacts={
+            'Шлем': ['Голова', True, True, 1],
+            'Щит': ['Левая рука', True, False, 2],
+            'Не найдено': ['Торс', False, False, None],
+        })
+
+        self.assertEqual(
+            inventory_contents(artifacts),
+            ([(1, 'Шлем', 'Голова')], [(2, 'Щит', 'Левая рука')]),
         )
 
 
