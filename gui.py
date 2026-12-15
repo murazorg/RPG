@@ -32,6 +32,18 @@ def parse_choices(text):
     return choices
 
 
+def inventory_contents(artifacts):
+    equipped = []
+    backpack = []
+    for name, details in artifacts.artefacts.items():
+        slot, collected, worn, item_id = details
+        if not collected:
+            continue
+        item = (item_id, name, slot)
+        (equipped if worn else backpack).append(item)
+    return equipped, backpack
+
+
 class GameOutput:
     def __init__(self, events, context):
         self.events = events
@@ -84,16 +96,45 @@ class GameUI:
 
         status_frame = ttk.LabelFrame(self.root, text='Состояние персонажа', padding=8)
         status_frame.grid(row=1, column=1, sticky='nsew', padx=(4, 8), pady=4)
-        self.status = tk.Text(status_frame, wrap='word', height=12, state='disabled',
-                              background='#f3f5f7', font=('TkDefaultFont', 10))
-        self.status.pack(fill='both', expand=True)
+        for column in range(4):
+            status_frame.columnconfigure(column, weight=1)
+        self.status_name = ttk.Label(status_frame, text='Персонаж', font=('TkDefaultFont', 12, 'bold'))
+        self.status_name.grid(row=0, column=0, columnspan=4, sticky='w', pady=(0, 6))
+        self.status_values = {}
+        metrics = (
+            ('Уровень', 'Уровень'), ('Опыт', 'Опыт'), ('Очки', 'Очки'),
+            ('Здоровье', 'Здоровье'), ('Мана', 'Мана'), ('Щит', 'Щит'),
+            ('Урон', 'Урон'), ('Броня', 'Броня'), ('Сила', 'Сила'),
+            ('Ловкость', 'Ловкость'), ('Интеллект', 'Интеллект'),
+            ('Сопротивление магии', 'Сопр. магии'), ('Усиление магии', 'Усил. магии'),
+        )
+        for index, (key, title) in enumerate(metrics):
+            row = 1 + index // 2
+            column = (index % 2) * 2
+            cell = ttk.LabelFrame(status_frame, text=title, padding=(5, 2))
+            cell.grid(row=row, column=column, columnspan=2, sticky='nsew', padx=2, pady=2)
+            value = ttk.Label(cell, text='—', anchor='center', font=('TkDefaultFont', 10, 'bold'))
+            value.pack(fill='x')
+            self.status_values[key] = value
+        status_row = 1 + (len(metrics) + 1) // 2
+        for key, title in (('Эффекты', 'Активные эффекты'), ('Умения', 'Изученные умения')):
+            cell = ttk.LabelFrame(status_frame, text=title, padding=(5, 2))
+            cell.grid(row=status_row, column=0, columnspan=4, sticky='ew', padx=2, pady=2)
+            value = ttk.Label(cell, text='—', anchor='w', wraplength=300)
+            value.pack(fill='x')
+            self.status_values[key] = value
+            status_row += 1
 
         actions_frame = ttk.LabelFrame(self.root, text='Действия', padding=8)
         actions_frame.grid(row=2, column=0, columnspan=2, sticky='ew', padx=8, pady=(4, 8))
         self.prompt = ttk.Label(actions_frame, text='Запуск игры…')
         self.prompt.pack(anchor='w', pady=(0, 6))
-        self.buttons = ttk.Frame(actions_frame)
-        self.buttons.pack(fill='x')
+        action_bar = ttk.Frame(actions_frame)
+        action_bar.pack(fill='x')
+        self.buttons = ttk.Frame(action_bar)
+        self.buttons.pack(side='left', fill='x', expand=True)
+        self.inventory_button = ttk.Button(action_bar, text='Инвентарь', command=self._show_inventory)
+        self.inventory_button.pack(side='right', padx=(8, 0))
 
     def _create_log_panel(self, title, row, column):
         frame = ttk.LabelFrame(self.root, text=title, padding=6)
@@ -121,20 +162,26 @@ class GameUI:
                 break
             if event[0] == 'output':
                 _, context, text = event
+                if context in ('menu', 'character'):
+                    continue
                 target = {
                     'combat': self.combat,
-                    'menu': self.menu,
-                    'character': self.menu,
                     'story': self.story,
                 }.get(context, self.story)
                 self._append(target, text)
             elif event[0] == 'input':
-                _, prompt, choices = event
-                self._show_input(prompt, choices)
+                _, context, prompt, choices = event
+                self._show_input(context, prompt, choices)
         self.root.after(40, self._drain_events)
 
-    def _show_input(self, prompt, choices):
-        self.prompt.configure(text=prompt.strip() or 'Выберите действие')
+    def _show_input(self, context, prompt, choices):
+        display_prompt = '\n'.join(
+            line for line in prompt.splitlines()
+            if not parse_choices(line)
+        ).strip()
+        if context == 'menu':
+            self._set_text(self.menu, 'Действия доступны кнопками в нижней панели.')
+        self.prompt.configure(text=display_prompt or 'Выберите действие')
         for child in self.buttons.winfo_children():
             child.destroy()
 
@@ -192,30 +239,73 @@ class GameUI:
         with self.condition:
             self.waiting_for_input = True
             self.input_result = None
-            self.events.put(('input', pending, choices))
+            self.events.put(('input', self.get_context(), pending, choices))
             self.condition.wait_for(lambda: not self.waiting_for_input)
             return self.input_result
 
     def _refresh_status(self):
         if self.game:
             player = self.game.player
-            lines = [
-                player.name,
-                f'Уровень: {player.lvl}    Очки: {player.points}',
-                f'Здоровье: {player.hp}/{player.max_hp}',
-                f'Мана: {player.mp}/{player.max_mp}    Щит: {player.shield}',
-                f'Урон: {player.dmg}    Броня: {round(player.armor, 1)}',
-                f'Сила: {player.strength}    Ловкость: {player.agility}',
-                f'Интеллект: {player.intellect}',
-                f'Эффекты: {", ".join(player.print_effects()) or "нет"}',
-                f'Умения: {", ".join(player.print_skills()) or "нет"}',
-            ]
-            status = '\n'.join(lines)
-            self.status.configure(state='normal')
-            self.status.delete('1.0', 'end')
-            self.status.insert('1.0', status)
-            self.status.configure(state='disabled')
+            values = {
+                'Уровень': player.lvl,
+                'Опыт': player.exp,
+                'Очки': player.points,
+                'Здоровье': f'{player.hp}/{player.max_hp}',
+                'Мана': f'{player.mp}/{player.max_mp}',
+                'Щит': player.shield,
+                'Урон': player.dmg,
+                'Броня': round(player.armor, 1),
+                'Сила': player.strength,
+                'Ловкость': player.agility,
+                'Интеллект': player.intellect,
+                'Сопротивление магии': f'{round(player.mag_resist * 100, 1)}%',
+                'Усиление магии': f'{round(player.amp_mag_dmg, 1)}%',
+                'Эффекты': ', '.join(player.print_effects()) or 'Нет',
+                'Умения': ', '.join(player.print_skills()) or 'Нет',
+            }
+            self.status_name.configure(text=player.name)
+            for key, value in values.items():
+                self.status_values[key].configure(text=str(value))
         self.root.after(500, self._refresh_status)
+
+    def _set_text(self, widget, text):
+        widget.configure(state='normal')
+        widget.delete('1.0', 'end')
+        widget.insert('1.0', text)
+        widget.configure(state='disabled')
+
+    def _show_inventory(self):
+        if not self.game:
+            return
+        window = tk.Toplevel(self.root)
+        window.title('Инвентарь')
+        window.geometry('620x360')
+        window.transient(self.root)
+        window.columnconfigure(0, weight=1)
+        window.columnconfigure(1, weight=1)
+        window.rowconfigure(0, weight=1)
+        equipped, backpack = inventory_contents(self.game.artifacts)
+        self._create_inventory_list(window, 'Экипировано', equipped, 0)
+        self._create_inventory_list(window, 'В рюкзаке', backpack, 1)
+
+    def _create_inventory_list(self, parent, title, items, column):
+        frame = ttk.LabelFrame(parent, text=f'{title} ({len(items)})', padding=6)
+        frame.grid(row=0, column=column, sticky='nsew', padx=6, pady=6)
+        frame.rowconfigure(0, weight=1)
+        frame.columnconfigure(0, weight=1)
+        table = ttk.Treeview(frame, columns=('name', 'slot'), show='headings', height=10)
+        table.heading('name', text='Предмет')
+        table.heading('slot', text='Слот')
+        table.column('name', width=180)
+        table.column('slot', width=110)
+        table.grid(row=0, column=0, sticky='nsew')
+        scrollbar = ttk.Scrollbar(frame, orient='vertical', command=table.yview)
+        scrollbar.grid(row=0, column=1, sticky='ns')
+        table.configure(yscrollcommand=scrollbar.set)
+        for _, name, slot in items:
+            table.insert('', 'end', values=(name, slot))
+        if not items:
+            table.insert('', 'end', values=('Пусто', ''))
 
     def _run_game(self):
         original_input = builtins.input
