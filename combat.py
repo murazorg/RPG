@@ -395,4 +395,9 @@ class CombatService:
         self.game = game
 
     def battle(self, enemy, arena=False):
-        return battle(enemy, self.game, arena)
+        previous_context = self.game.ui_context
+        self.game.ui_context = 'combat'
+        try:
+            return battle(enemy, self.game, arena)
+        finally:
+            self.game.ui_context = previous_context
